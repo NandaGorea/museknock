@@ -140,7 +140,11 @@ export async function encryptWebPassword(password: string, keyId: number, public
 }
 
 async function acceptCredentials(session: BrowserSetupSession, data: Json, sdkToken: string, request: Request) {
-  if (data.checkpoint_required || data.checkpoint_url || data.reactivation_required || data.account_selection_required) {
+  const meta = data.auth_meta_session ? object(data.auth_meta_session) : null
+  const frl = meta && string(meta.frl_access_token)
+  // Muse can attach a checkpoint_url hint to a response that still carries a usable session.
+  // Only stop for the identity check when no session was issued.
+  if (!frl && (data.checkpoint_required || data.checkpoint_url || data.reactivation_required || data.account_selection_required)) {
     session.stage = 'error'
     session.error = { kind: 'manual_check' }
     return { session }
@@ -161,8 +165,6 @@ async function acceptCredentials(session: BrowserSetupSession, data: Json, sdkTo
       await postWeb(session, '/api/auth/native/two-factor-send-code', { method_id: session.selectedMethod }, request)
     return { session }
   }
-  const meta = data.auth_meta_session ? object(data.auth_meta_session) : null
-  const frl = meta && string(meta.frl_access_token)
   if (!frl) throw new Error('Muse login did not return a session')
   const exchanged = await postHatch('/hatch/login', { frl_access_token: frl }, frl, request)
   const access = string(exchanged.access_token)
